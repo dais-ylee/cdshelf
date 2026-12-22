@@ -30,16 +30,30 @@ function loadApi() {
   return api;
 }
 
+// How long after a press on play the song may take to start before the page says so.
+const HOLD = 4000;
+
 // mount: id of the element the player takes over.
 // onState: 'cued' | 'buffering' | 'playing' | 'paused' | 'ended' | 'error'
 // onTime(seconds, length), onMeta({ vid, title, artist }), onError(words)
-export function createDeck({ mount, onState, onTime, onMeta, onError }) {
+// onHold(tap): play was pressed and YouTube has still not started the song. Most often it is
+//   playing an ad first. `tap` is true when the browser has said it will not start a song
+//   until YouTube's own window is tapped.
+export function createDeck({ mount, onState, onTime, onMeta, onError, onHold }) {
   let built = null;     // promise for the player, from the first disc on
   let player = null;
   let current = null;   // video id on the deck
   let ticking = 0;
   let stall = 0;
   let failed = null;    // { vid, why } for a video that would not play, so asking again says why at once
+  let wanted = false;   // play was pressed and the song has not started yet
+  let blocked = false;  // the browser will not start a song without a tap on YouTube's window
+
+  // The wait for a song to start is over, whichever way it went.
+  function settle() {
+    wanted = false;
+    clearTimeout(stall);
+  }
 
   const videoOf = (p) => {
     try { return p.getVideoData().video_id || null; } catch { return null; }
@@ -68,11 +82,15 @@ export function createDeck({ mount, onState, onTime, onMeta, onError }) {
 
   // YouTube's codes: -1 not started, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
   function change(code) {
+    if (code === 1) { settle(); blocked = false; startTick(); meta(); onState('playing'); return; }
+    if (code === 0) { settle(); stopTick(); onState('ended'); return; }
+    // While a press on play is being waited on, YouTube goes through "not started", "loading" and
+    // sometimes "paused": an ad does that, and so does a phone that wants a tap. None of them is
+    // the song, so the wait goes on and the page keeps showing that it is loading.
+    if (wanted) { if (code === 5) meta(); return; }
     clearTimeout(stall);
-    if (code === 1) { startTick(); meta(); onState('playing'); }
-    else if (code === 3) onState('buffering');
+    if (code === 3) onState('buffering');
     else if (code === 2) { stopTick(); tick(); onState('paused'); }
-    else if (code === 0) { stopTick(); onState('ended'); }
     else if (code === 5) { stopTick(); meta(); onState('cued'); }
     else if (code === -1) stall = setTimeout(() => onState('cued'), 2500);
   }
@@ -87,8 +105,14 @@ export function createDeck({ mount, onState, onTime, onMeta, onError }) {
         events: {
           onReady: () => { player = p; meta(); resolve(p); },
           onStateChange: (e) => change(e.data),
-          onError: (e) => {
+          onAutoplayBlocked: () => {
+            blocked = true;
+            if (!wanted) return;
             clearTimeout(stall);
+            onHold(true);
+          },
+          onError: (e) => {
+            settle();
             stopTick();
             failed = { vid: current, why: WHY[e.data] || 'This one would not play.' };
             onError(failed.why);
@@ -111,7 +135,7 @@ export function createDeck({ mount, onState, onTime, onMeta, onError }) {
     // Puts a song on the deck without playing it.
     cue(vid) {
       current = vid;
-      clearTimeout(stall);
+      settle();
       stopTick();
       onState('cued');
       if (!built) { build(vid, false); return; }
@@ -122,18 +146,16 @@ export function createDeck({ mount, onState, onTime, onMeta, onError }) {
     play(vid) {
       const swapped = vid !== current;
       current = vid;
-      clearTimeout(stall);
+      settle();
       if (failed && failed.vid === vid) {
         onError(failed.why);
         onState('error');
         return;
       }
+      wanted = true;
       onState('buffering');
-      // Some phones want the first tap on the video itself.
-      stall = setTimeout(() => {
-        onState('cued');
-        onError('Tap the small YouTube window below once. After that the buttons work.', true);
-      }, 6000);
+      // An ad first, or a phone that wants the first tap on the video itself.
+      stall = setTimeout(() => { if (wanted) onHold(blocked); }, HOLD);
       if (!built) { build(vid, true); return; }
       built.then((p) => {
         if (current !== vid) return;
@@ -143,8 +165,11 @@ export function createDeck({ mount, onState, onTime, onMeta, onError }) {
     },
 
     pause() {
-      clearTimeout(stall);
+      const waiting = wanted;
+      settle();
       if (player) player.pauseVideo();
+      // It had not started, so YouTube has nothing to report. The page is told here instead.
+      if (waiting) { stopTick(); onState('cued'); }
     },
 
     seek(seconds) {
@@ -154,7 +179,7 @@ export function createDeck({ mount, onState, onTime, onMeta, onError }) {
     // Takes the song off the deck.
     stop() {
       current = null;
-      clearTimeout(stall);
+      settle();
       stopTick();
       if (player) player.stopVideo();
       onState('cued');
