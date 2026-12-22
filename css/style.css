@@ -1,0 +1,808 @@
+/* Mixcase. Made for a phone: one column, in black, white and greys.
+   The look is borrowed from hi-fi gear: a pixel face for names and buttons, a typewriter face for the
+   small print, a metal turntable, shiny discs, a CD case that can be tilted. Things are drawn as
+   objects with weight, and they move. The only colour is the album covers. */
+
+:root {
+  --bg: #e3e3e1;      /* the page */
+  --panel: #f8f8f6;   /* a raised white surface */
+  --ink: #0d0d0d;
+  --mute: #6b6b68;
+  --line: #d4d4d1;    /* between two rows */
+  --pixel: "Jersey 25", "Courier New", monospace;
+  --mono: "DM Mono", ui-monospace, "Courier New", monospace;
+  --text: "Onest", "Helvetica Neue", Arial, sans-serif;
+  --grooves: repeating-radial-gradient(circle, #111 0 1.1px, #242424 1.1px 2.2px);
+  --sheen: conic-gradient(from 20deg, transparent 0 5%, rgba(255, 255, 255, .22) 11%, transparent 18% 55%, rgba(255, 255, 255, .15) 61%, transparent 68%);
+  --silver: conic-gradient(from 25deg, #dcdcdc, #fff 7%, #bdbdbd 15%, #cfcfcf 25%, #f4f4f4 33%, #dedede 42%, #fff 51%, #b4b4b4 60%, #c6c6c6 71%, #eee 81%, #dcdcdc);
+  --metal: linear-gradient(135deg, #f6f6f6 0%, #cdcdcd 28%, #efefef 50%, #b9b9b9 76%, #e4e4e4 100%);
+  --lift: inset 0 1px 0 #fff, 0 1px 1px rgba(0, 0, 0, .08), 0 16px 26px -20px rgba(0, 0, 0, .5);
+  --wide: 480px;      /* the widest the page ever gets */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  background: var(--bg);
+  font: 400 16px/1.45 var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+body.open { overflow: hidden; }   /* the page behind the player stays still */
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }   /* no double-tap zoom on a button */
+button:disabled { opacity: .3; cursor: not-allowed; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 3px; }
+p, h1, h2, ol, ul { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: inherit; }
+::placeholder { color: var(--mute); opacity: 1; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.94); } }
+
+/* ---------- The top bar ---------- */
+.page { max-width: var(--wide); min-height: 100vh; margin-inline: auto; background: var(--bg); }
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg);
+}
+/* Whatever scrolls up under the bar fades out before it gets there */
+.top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+.logo { justify-self: start; padding-top: 2px; font: 400 34px/.9 var(--pixel); letter-spacing: .02em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+
+/* The way into the player: what is on, and play or pause from anywhere */
+.chip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 42px;
+  padding: 0 4px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--panel);
+}
+.chip-open { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 10px 0 1px; border: 0; border-radius: 999px; background: none; font: 400 21px/1 var(--pixel); }
+.chip-text { max-width: 12ch; padding-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-key {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  transition: transform .12s;
+}
+.chip-key:active { transform: scale(.88); }
+
+/* The three steps. The one he is on is black. */
+.steps { grid-column: 1 / -1; display: flex; gap: 8px; }
+.step {
+  flex: 1;
+  height: 38px;
+  padding: 1px 6px 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: none;
+  font: 400 22px/1 var(--pixel);
+  white-space: nowrap;
+  transition: background .2s, color .2s, transform .12s;
+}
+.step[aria-current] { background: var(--ink); color: #fff; }
+.step:disabled { opacity: 1; border-color: #b6b6b3; color: #a6a6a3; }
+.step:not(:disabled):active { transform: scale(.94); }
+.intro .steps, .gift .steps, .browse .steps { display: none; }
+
+/* ---------- A page: sections, one under the other. They come up one after another. ---------- */
+.stage { padding: 12px 16px 72px; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.view > * { animation: rise .5s var(--ease) backwards; }
+.view > :nth-child(2) { animation-delay: .06s; }
+.view > :nth-child(3) { animation-delay: .12s; }
+.view > :nth-child(4) { animation-delay: .18s; }
+.view > :nth-child(5) { animation-delay: .24s; }
+.view > :nth-child(n + 6) { animation-delay: .3s; }
+
+/* A section: its name in big pixel letters, then what is in it */
+.sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 4px; }
+h2 { font: 400 36px/.9 var(--pixel); }
+h2 span { color: var(--mute); }
+.panel { position: relative; overflow: hidden; border-radius: 22px; background: var(--panel); box-shadow: var(--lift); }
+.empty { padding: 0 4px; font: 400 14px/1.4 var(--mono); color: var(--mute); }
+.msg { font-size: 14px; line-height: 1.4; }
+.msg:empty { display: none; }
+.view > .msg { margin: -14px 4px; }
+
+/* ---------- Buttons ---------- */
+/* The big ones are keys: they stand a little off the page and go down when pressed. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  margin-bottom: 5px;
+  padding: 2px 20px 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 400 27px/1 var(--pixel);
+  letter-spacing: .01em;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 5px 0 var(--ink);
+  transition: transform .08s, box-shadow .08s;
+}
+.btn:not(:disabled):active { transform: translateY(5px); box-shadow: 0 0 0 var(--ink); }
+.btn.dark { background: var(--ink); color: #fff; box-shadow: 0 5px 0 #5e5e5b; }
+.btn.dark:not(:disabled):active { box-shadow: 0 0 0 #5e5e5b; }
+.btn.wide { width: 100%; }
+.foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stack { display: grid; gap: 12px; }
+/* A button that reads as a link, inside a line of words */
+.link { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; }
+
+/* The small ones are outlined pills */
+.pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 1px 13px 0;
+  border: 2.5px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: 400 21px/1 var(--pixel);
+  white-space: nowrap;
+  transition: transform .12s;
+}
+.pill:not(:disabled):active { transform: scale(.9); }
+
+/* Round: play, pause, the song before and after */
+.key {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  transition: transform .12s, background .2s, color .2s;
+}
+.key:not(:disabled):active { transform: scale(.88); }
+.key.on { border-color: var(--ink); background: var(--ink); color: #fff; }   /* the song that is playing */
+.key.big {
+  width: 78px;
+  border: 0;
+  background: var(--ink);
+  color: #fff;
+  font-size: 30px;
+  box-shadow: 0 6px 0 #5e5e5b, 0 18px 18px -10px rgba(0, 0, 0, .5);
+  transition: transform .08s, box-shadow .08s;
+}
+.key.big:not(:disabled):active { transform: translateY(6px); box-shadow: 0 0 0 #5e5e5b, 0 6px 8px -6px rgba(0, 0, 0, .5); }
+/* A bare sign: delete, move up, move down */
+.icon { flex: none; display: grid; place-items: center; width: 34px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 19px; transition: transform .12s; }
+.icon:not(:disabled):active { transform: scale(.8); }
+
+/* ---------- A row: one song in a list ---------- */
+.row { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 9px 12px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row.new, .card.new, .album.new { animation: pop .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.row .disc { --size: 44px; }
+.row-no { flex: none; width: 20px; font: 500 13px/1 var(--mono); color: var(--mute); }
+.row-text { flex: 1; min-width: 0; }
+.row-title, .row-by {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-title { font: 400 24px/1.05 var(--pixel); }
+.row-by { margin-top: 2px; font: 400 12.5px/1.3 var(--mono); color: var(--mute); }
+/* A field is 16px, so a phone does not zoom in when it is tapped, then shrunk to match the small print */
+input.row-by { width: 128%; font-size: 16px; transform: scale(.78); transform-origin: 0 50%; margin: -1px 0 -3px; }
+input.row-title:focus, input.row-by:focus { outline: none; box-shadow: 0 2px 0 var(--ink); }
+.row-note { margin-top: 5px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.icon + .icon { margin-left: -8px; }
+/* A search result's title is YouTube's own, and long: it gets two lines in the plain face */
+#results .row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font: 600 15px/1.3 var(--text); }
+
+/* A line about the player, shown at the foot of the screen while the player is shut */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  z-index: 35;
+  width: min(calc(100% - 28px), calc(var(--wide) - 28px));
+  padding: 13px 16px;
+  translate: -50% 0;
+  border-radius: 18px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  animation: rise .3s var(--ease);
+}
+.toast a { color: inherit; }
+
+/* ---------- The opening page: Daisy's own words ---------- */
+.letter { padding: 24px 18px 20px; line-height: 1.5; }
+.letter h1 { margin-bottom: 16px; padding-right: 92px; font: 400 44px/.86 var(--pixel); }
+.letter ol { display: grid; gap: 11px; margin: 18px 0; counter-reset: n; }
+.letter li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 11px; align-items: start; counter-increment: n; }
+.letter li::before { content: counter(n); display: grid; place-items: center; width: 28px; height: 28px; padding-top: 1px; border-radius: 50%; background: var(--ink); color: #fff; font: 400 21px/1 var(--pixel); }
+.letter li p { padding-top: 2px; }
+.extra { padding: 12px 14px; border: 2px dashed var(--ink); border-radius: 14px; }
+.thanks { margin-top: 14px; font-weight: 600; }
+/* A record turning in the corner of her letter */
+.hero {
+  position: absolute;
+  right: -62px;
+  top: -66px;
+  width: 172px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, transparent 0 96.4%, #151515 97%), var(--sheen), var(--grooves), #121212;
+  box-shadow: 0 10px 18px -8px rgba(0, 0, 0, .55);
+}
+.hero i {
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, var(--ink) 0 9%, transparent 10%),
+    conic-gradient(var(--panel) 0 25%, #c9c9c6 25% 50%, var(--panel) 50% 75%, #c9c9c6 75%);
+  animation: spin 3.2s linear infinite;
+}
+
+/* ---------- Step 1: find ---------- */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 56px;
+  padding: 0 6px 0 15px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--panel);
+  transition: box-shadow .2s;
+}
+.find:focus-within { box-shadow: 0 0 0 4px rgba(13, 13, 13, .16); }
+.find-icon { display: grid; font-size: 20px; }
+.find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; }
+.find-go { flex: none; height: 40px; padding: 1px 16px 0; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 400 22px/1 var(--pixel); transition: transform .12s; }
+.find-go:active { transform: scale(.92); }
+
+/* The desk: what he has found, laid out side by side. Swipe along it. */
+.strip {
+  display: flex;
+  gap: 12px;
+  margin: -4px -16px -18px;
+  padding: 4px 16px 22px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 16px;
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar { display: none; }
+.card {
+  position: relative;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  width: 140px;
+  padding: 16px 10px 12px;
+  border-radius: 22px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+  scroll-snap-align: start;
+  text-align: center;
+}
+.card-disc { margin-bottom: 11px; padding: 0; border: 0; border-radius: 50%; background: none; transition: transform .2s var(--ease); }
+.card-disc:active { transform: scale(.93) rotate(-8deg); }
+.card .disc { --size: 92px; }
+.card-title, .card-by { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-title { font: 400 24px/1 var(--pixel); }
+.card-by { min-height: 1.3em; margin-top: 2px; font: 400 12px/1.3 var(--mono); color: var(--mute); }
+.card-acts { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.card-acts .pill { padding-inline: 11px; }
+.card-x { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mute); font-size: 15px; transition: transform .12s; }
+.card-x:active { transform: scale(.8); }
+
+/* The CD: a black panel, so it never looks like the desk. A disc turns in its corner. */
+.dark { background: #111; color: #f4f4f2; box-shadow: inset 0 1px 0 #3a3a3a, 0 18px 28px -18px rgba(0, 0, 0, .7); }
+.dark .row { border-color: #2d2d2d; }
+.dark .row-no, .dark .row-by, .dark .empty, .dark h2 span { color: #a4a4a1; }
+.dark .key.on { border-color: #f4f4f2; background: #f4f4f2; color: #111; }
+.cd { padding: 18px 0 6px; }
+.cd .sec-head { position: relative; z-index: 1; padding: 0 16px; }
+.cd .rows, .cd .empty { position: relative; z-index: 1; }
+.cd .empty { padding: 0 16px 14px; }
+.cd-art { position: absolute; right: -36px; top: -56px; width: 122px; aspect-ratio: 1; }
+.cd-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, transparent 0 9.4%, rgba(246, 246, 246, .85) 10% 17.6%, rgba(13, 13, 13, .35) 18% 18.7%, rgba(250, 250, 250, .6) 19.1% 25%, #3a3a3a 25.5% 40%, transparent 40.5%),
+    var(--silver);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 9.4%, #000 10%);
+  mask: radial-gradient(circle closest-side, transparent 0 9.4%, #000 10%);
+  animation: spin 16s linear infinite;
+}
+.cd-art.bump { animation: bump .55s var(--ease); }
+@keyframes bump { 35% { transform: scale(1.14) rotate(40deg); } }
+
+/* ---------- A disc ---------- */
+/* A CD, printed with its album cover once that is found (--art). Until then it is plain silver.
+   --size is how big it is. Light catches it in two places, and it turns while its song plays. */
+.disc {
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--size, 72px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 1.5px 0 rgba(0, 0, 0, .3), 0 7px 9px -5px rgba(0, 0, 0, .55);
+}
+.disc::before, .disc::after, .disc .face { content: ""; position: absolute; inset: 0; border-radius: 50%; }
+.disc::before {
+  background: var(--silver);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 9.4%, #000 10%);
+  mask: radial-gradient(circle closest-side, transparent 0 9.4%, #000 10%);
+}
+.disc .face {
+  background: radial-gradient(circle closest-side,
+    transparent 0 10%, rgba(246, 246, 246, .8) 10.4% 17.6%, rgba(13, 13, 13, .3) 18% 18.7%,
+    rgba(250, 250, 250, .6) 19.1% 25%, #3a3a3a 25.5% 40%,
+    transparent 40.5% 97%, rgba(13, 13, 13, .3) 97.6%);
+}
+.disc.printed::before { background: var(--art) center / cover no-repeat, #cfcfcc; }
+.disc.printed .face {
+  background: radial-gradient(circle closest-side,
+    transparent 0 10%, rgba(246, 246, 246, .82) 10.4% 17.6%, rgba(13, 13, 13, .4) 18% 18.8%,
+    transparent 19.2% 97%, rgba(13, 13, 13, .4) 97.6%);
+}
+/* The light on it. It stays put while the disc turns under it. */
+.disc::after {
+  background: conic-gradient(from 205deg, transparent 0 6%, rgba(255, 255, 255, .5) 12%, transparent 20% 56%, rgba(255, 255, 255, .3) 62%, transparent 70%);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 19%, #000 20%);
+  mask: radial-gradient(circle closest-side, transparent 0 19%, #000 20%);
+  pointer-events: none;
+}
+.disc.spin::before, .disc.spin .face { animation: spin 2.6s linear infinite; }
+/* In the top bar, before any song is on: a little record */
+.disc.none::before { background: var(--ink); -webkit-mask: none; mask: none; }
+.disc.none .face { background: radial-gradient(circle closest-side, var(--ink) 0 8%, #fff 9% 40%, transparent 41%); }
+.disc.none::after { display: none; }
+.chip-disc { --size: 29px; box-shadow: none; }
+/* A copy of a disc on its way from the desk to the CD, or back */
+.flyer { position: fixed; z-index: 90; margin: 0; pointer-events: none; }
+
+/* ---------- The player ---------- */
+/* A screen of its own that slides up when he opens it. It is on the page the whole time,
+   because the sound comes from it, but below the edge of the screen until then. */
+.rig {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: 40;
+  width: min(100%, var(--wide));
+  translate: -50% 104%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  background: var(--bg);
+  transition: translate .42s var(--ease);
+}
+.rig::-webkit-scrollbar { display: none; }
+.open .rig { translate: -50% 0; }
+.rig-in { padding: 12px 0 28px; }
+.rig-close { display: flex; width: max-content; margin: 0 16px 16px auto; }
+
+/* The turntable: a slab of metal seen from a little above, so it leans away.
+   --w is its width and --u is a hundredth of that; every part of it is measured in --u. */
+.tt-wrap { perspective: 1000px; perspective-origin: 50% 20%; }
+.tt {
+  --w: min(100vw - 36px, 444px, 52vh);
+  --u: calc(var(--w) / 100);
+  position: relative;
+  width: var(--w);
+  height: calc(var(--u) * 82);
+  margin: 0 auto;
+  border-radius: calc(var(--u) * 5);
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .2) 0 1px, rgba(0, 0, 0, .03) 1px 2px), var(--metal);
+  box-shadow:
+    inset 0 0 0 calc(var(--u) * .5) rgba(255, 255, 255, .8),
+    inset 0 0 0 calc(var(--u) * .8) rgba(0, 0, 0, .2),
+    0 calc(var(--u) * 2.6) 0 #8f8f8d,
+    0 calc(var(--u) * 3) 0 #6c6c6a,
+    0 calc(var(--u) * 13) calc(var(--u) * 10) calc(var(--u) * -5) rgba(0, 0, 0, .55);
+  transform: rotateX(20deg);
+  transform-origin: 50% 100%;
+}
+.screw {
+  position: absolute;
+  width: calc(var(--u) * 2.6);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(45deg, transparent 43%, #555 43% 57%, transparent 57%), radial-gradient(circle at 35% 30%, #fff, #a5a5a5 75%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25);
+}
+.s1 { left: calc(var(--u) * 2.4); top: calc(var(--u) * 2.4); }
+.s2 { right: calc(var(--u) * 2.4); top: calc(var(--u) * 2.4); rotate: 50deg; }
+.s3 { left: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2.4); rotate: 100deg; }
+.s4 { right: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2.4); rotate: 20deg; }
+
+/* The platter, with the ring of dots round its rim that turns with the record */
+.platter {
+  position: absolute;
+  left: calc(var(--u) * 4);
+  top: calc(var(--u) * 4);
+  width: calc(var(--u) * 74);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #1c1c1c 0 20%, #262626 20.5% 60%, #1a1a1a 60.5% 89.5%, #777 90% 91%, #cfcfcf 91.5% 92.5%, #333 93% 100%);
+  box-shadow: 0 0 0 calc(var(--u) * .6) #a2a2a0, 0 calc(var(--u) * 1) calc(var(--u) * 2) rgba(0, 0, 0, .5);
+}
+.platter::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#ececec 0 1.2deg, transparent 1.2deg 3.6deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 94.5%, #000 95% 98.4%, transparent 99%);
+  mask: radial-gradient(circle closest-side, transparent 0 94.5%, #000 95% 98.4%, transparent 99%);
+  animation: spin 1.8s linear infinite paused;
+}
+.platter:has(.spin)::before { animation-play-state: running; }
+.spindle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 3%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #9a9a9a 80%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5);
+}
+
+.record { position: absolute; inset: 5.5%; border-radius: 50%; }
+.record.drop { animation: drop .6s var(--ease); }
+@keyframes drop { from { opacity: 0; transform: translateY(-16%) scale(1.08); } }
+.vinyl {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #141414 0 44%, transparent 44.4% 96.4%, #141414 97%), var(--grooves), #121212;
+  box-shadow: 0 calc(var(--u) * .6) calc(var(--u) * 1.2) rgba(0, 0, 0, .6);
+}
+.turning { position: absolute; inset: 0; border-radius: 50%; animation: spin 1.8s linear infinite paused; }
+.record.spin .turning { animation-play-state: running; }
+/* Faint streaks in the grooves, so the black part can be seen to turn */
+.turning::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(255, 255, 255, .07), transparent 9%, rgba(255, 255, 255, .04) 31%, transparent 47%, rgba(255, 255, 255, .08) 64%, transparent 81%, rgba(255, 255, 255, .07));
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 45%, #000 46% 96%, transparent 97%);
+  mask: radial-gradient(circle closest-side, transparent 0 45%, #000 46% 96%, transparent 97%);
+}
+.photo { position: absolute; inset: 0; display: none; border-radius: 50%; background: var(--photo, none) center / cover no-repeat; }
+.record.whole .photo { display: block; }
+.record.whole .label { display: none; }
+/* --under is the album cover, shown until the slower scan of the real label has loaded over it */
+.label { position: absolute; inset: 31%; overflow: hidden; border-radius: 50%; background: var(--under, none) center / cover no-repeat, var(--panel); }
+.label-art { position: absolute; inset: 0; background: var(--label, none) center / cover no-repeat; scale: var(--zoom, 1); }
+/* The title on the label, when there is no picture for it */
+.ink {
+  position: absolute;
+  left: 50%;
+  width: 80%;
+  translate: -50% 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--pixel);
+  line-height: 1;
+  color: var(--ink);
+}
+.ink-title { top: 16%; font-size: calc(var(--u) * 3.6); }
+.ink-by { bottom: 17%; font-size: calc(var(--u) * 2.8); }
+.record.pictured .ink { display: none; }
+/* The light on the record. It stays put while the record turns under it. */
+.glare { position: absolute; inset: 0; border-radius: 50%; background: var(--sheen); -webkit-mask: radial-gradient(circle closest-side, transparent 0 44%, #000 45%); mask: radial-gradient(circle closest-side, transparent 0 44%, #000 45%); pointer-events: none; }
+/* Nothing on: only the mat */
+.record.empty { display: none; }
+
+/* The arm rests beside the record. While a song plays it sits on the record, and creeps inward
+   as the song goes on (--at runs from 0 to 1). */
+.arm-base {
+  position: absolute;
+  left: calc(var(--u) * 78);
+  top: calc(var(--u) * 9);
+  z-index: 2;
+  width: calc(var(--u) * 16);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #1a1a1a 0 20%, #e9e9e9 22% 38%, #8b8b8b 40% 44%, #f3f3f3 46% 68%, #9a9a9a 70% 76%, #dedede 78% 95%, #6c6c6c 97%);
+  box-shadow: 0 calc(var(--u) * .8) calc(var(--u) * 1.4) rgba(0, 0, 0, .45);
+}
+.arm {
+  position: absolute;
+  left: calc(var(--u) * 86);
+  top: calc(var(--u) * 17);
+  z-index: 3;
+  width: 0;
+  height: 0;
+  rotate: 4deg;
+  filter: drop-shadow(calc(var(--u) * 1.4) calc(var(--u) * 2) calc(var(--u) * 1) rgba(0, 0, 0, .45));
+  transition: rotate 1s var(--ease);
+}
+.arm.on { rotate: calc(25deg + 20.5deg * var(--at, 0)); }
+.arm-weight { position: absolute; left: calc(var(--u) * -3.6); top: calc(var(--u) * -15); width: calc(var(--u) * 7.2); height: calc(var(--u) * 9); border-radius: calc(var(--u) * 1.2); background: linear-gradient(90deg, #1d1d1d, #808080 30%, #2c2c2c 62%, #0d0d0d); }
+.arm-tube { position: absolute; left: calc(var(--u) * -.9); top: calc(var(--u) * -7); width: calc(var(--u) * 1.8); height: calc(var(--u) * 46); border-radius: var(--u); background: linear-gradient(90deg, #6f6f6f, #fafafa 38%, #a9a9a9 68%, #555); }
+.arm-head { position: absolute; left: calc(var(--u) * -2.5); top: calc(var(--u) * 36.5); width: calc(var(--u) * 5); height: calc(var(--u) * 10); border-radius: calc(var(--u) * .9); background: linear-gradient(90deg, #333, #101010 60%); }
+.arm-head::after { content: ""; position: absolute; left: 100%; top: 22%; width: calc(var(--u) * 3.2); height: calc(var(--u) * 1.1); border-radius: 0 var(--u) var(--u) 0; background: linear-gradient(#f2f2f2, #9a9a9a); }
+/* For show: the pitch slider and the start button down the right-hand side */
+.slider { position: absolute; left: calc(var(--u) * 91.4); top: calc(var(--u) * 40); width: calc(var(--u) * 2.4); height: calc(var(--u) * 22); border-radius: var(--u); background: #1b1b1b; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.slider::after { content: ""; position: absolute; left: -70%; right: -70%; top: 38%; height: calc(var(--u) * 3.4); border-radius: calc(var(--u) * .7); background: linear-gradient(#fdfdfd, #a8a8a8); box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.knob { position: absolute; left: calc(var(--u) * 89); top: calc(var(--u) * 68); width: calc(var(--u) * 7.2); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle closest-side, #dedede 0 55%, #8a8a8a 58% 64%, #f4f4f4 67% 92%, #777 96%); box-shadow: 0 calc(var(--u) * .6) calc(var(--u) * 1) rgba(0, 0, 0, .45); }
+
+/* Under the turntable: what is on, how far along, and the buttons */
+.now { display: flex; align-items: center; gap: 12px; padding: 26px 18px 0; }
+.sleeve { flex: none; width: 56px; aspect-ratio: 1; border-radius: 6px; background: center / cover no-repeat; box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .5); }
+.now-text { flex: 1; min-width: 0; }
+.now-title {
+  font: 400 40px/.88 var(--pixel);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.now-by { margin-top: 5px; font: 400 13px/1.3 var(--mono); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scrub { display: flex; align-items: center; gap: 10px; padding: 14px 18px 0; }
+.time { flex: none; min-width: 34px; padding-top: 1px; font: 400 22px/1 var(--pixel); }
+.time:last-of-type { text-align: right; }
+/* Bars that fill in black as the song plays */
+.wave { flex: 1; display: flex; align-items: center; gap: 2px; height: 42px; cursor: pointer; touch-action: none; }
+.wave i { flex: 1; height: calc(var(--h) * 100%); min-height: 4px; border-radius: 2px; background: #b3b3b0; transition: background .2s; }
+.wave i.done { background: var(--ink); }
+.wave.live i.done { animation: beat .8s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -90ms); }
+@keyframes beat { to { transform: scaleY(.7); } }
+.rig-in:has(#seek:focus-visible) .wave { outline: 2.5px solid var(--ink); outline-offset: 4px; }
+.transport { display: flex; align-items: center; justify-content: center; gap: 26px; padding: 18px 18px 6px; }
+.transport .key { width: 50px; font-size: 19px; }
+.transport .key.big { width: 78px; font-size: 30px; }
+#packBtn { display: flex; width: calc(100% - 36px); margin: 18px 18px 5px; }
+.gift #packBtn { display: none; }
+.rig .msg { margin: 14px 18px 0; }
+.credit { padding: 14px 18px 0; font: 400 12px/1.3 var(--mono); text-align: center; color: var(--mute); }
+
+/* The sound comes from a YouTube player. It stays on the page at its full size, because it is
+   what plays the song, but clipped down to nothing so it is never seen. */
+.source { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tube { position: relative; width: 200px; height: 200px; overflow: hidden; background: #000; }
+.tube iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Only when a phone will not start a song until YouTube's own window has been tapped once. */
+.source.show { position: static; width: auto; height: auto; overflow: visible; clip-path: none; padding: 14px 18px 0; }
+
+/* ---------- The CD case ---------- */
+/* A clear case with a hinge down its left side and the paper cover inside.
+   Where he decorates it, it lies flat. Everywhere else it floats, has sides and a back,
+   leans toward a finger, and lets the CD slide out (class "out"). */
+.cover { position: relative; }
+.case { position: relative; width: 100%; aspect-ratio: 1.13 / 1; }
+.case-front {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .4));
+  box-shadow: inset 0 0 0 1.5px rgba(13, 13, 13, .7), inset 0 0 0 4px rgba(255, 255, 255, .55);
+}
+.edit .case-front { box-shadow: inset 0 0 0 1.5px rgba(13, 13, 13, .7), inset 0 0 0 4px rgba(255, 255, 255, .55), 0 3px 0 #b9b9b6, 0 6px 0 #9d9d9a, 0 26px 26px -18px rgba(0, 0, 0, .6); }
+.case-spine {
+  position: absolute;
+  left: 1.5%;
+  top: 1.8%;
+  bottom: 1.8%;
+  width: 8.4%;
+  border-radius: 3px;
+  background: repeating-linear-gradient(180deg, rgba(13, 13, 13, .35) 0 1px, transparent 1px 5px), linear-gradient(90deg, rgba(0, 0, 0, .2), rgba(255, 255, 255, .55) 40%, rgba(0, 0, 0, .14));
+  box-shadow: inset 0 0 0 1px rgba(13, 13, 13, .45);
+}
+/* Light on the plastic. Only on the floating case: where he decorates it, nothing gets in the way. */
+.case-gloss {
+  position: absolute;
+  inset: 4px;
+  z-index: 3;
+  background: linear-gradient(112deg, transparent 0 54%, rgba(255, 255, 255, .22) 54.4% 61%, transparent 61.4% 66%, rgba(255, 255, 255, .12) 66.4% 68.6%, transparent 69%);
+  pointer-events: none;
+}
+.edit .case-gloss { display: none; }
+/* The cover itself: the name, who it is from, and a record slipping off the corner */
+.paper { position: absolute; left: 11.5%; right: 1.6%; top: 1.8%; bottom: 1.8%; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(13, 13, 13, .4); container-type: inline-size; }
+.paper-in { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; padding: 7cqw; }
+.paper-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font: 400 17cqw/.84 var(--pixel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+textarea.paper-title::placeholder { color: #c8c8c5; }
+textarea.paper-title:focus { outline: none; background: #f0f0ee; }
+.paper-from { margin-top: auto; font: 500 4.2cqw/1.2 var(--mono); }
+.paper-art {
+  position: absolute;
+  right: -24cqw;
+  bottom: -32cqw;
+  width: 66cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, var(--ink) 0 3.2%, #fff 3.6% 38%, #141414 38.4% 44%, transparent 44.4%),
+    var(--sheen), var(--grooves), #121212;
+}
+
+/* Floating: on the last page, and in what she is sent */
+.float { width: 66%; margin: 18px auto 34px; perspective: 900px; touch-action: pan-y; transition: margin .9s var(--ease); }
+.float.out { margin-left: 4%; }
+/* Its shadow on the ground stays where it is while the case moves above it */
+.float::after { content: ""; position: absolute; left: 4%; right: 4%; bottom: -34px; height: 30px; background: radial-gradient(closest-side, rgba(0, 0, 0, .38), transparent); pointer-events: none; }
+.sway { transform-style: preserve-3d; animation: sway 6s ease-in-out infinite alternate; }
+@keyframes sway {
+  from { transform: rotateY(-7deg) rotateX(2deg) translateY(2px); }
+  to { transform: rotateY(8deg) rotateX(-3deg) translateY(-7px); }
+}
+.float .case { --t: 16px; transform-style: preserve-3d; transform: rotateX(var(--rx, 8deg)) rotateY(var(--ry, -16deg)); transition: transform .7s var(--ease); }
+.float.held .case { transition-duration: .1s; }
+.float.held .sway { animation-play-state: paused; }
+.case-back { position: absolute; inset: 0; border-radius: 7px; background: #1b1b1b; transform: translateZ(calc(var(--t) * -1)); }
+.case-side { position: absolute; }
+.case-side.l { left: 0; top: 0; bottom: 0; width: var(--t); background: linear-gradient(#dadad8, #8f8f8d); transform-origin: 0 50%; transform: rotateY(90deg); }
+.case-side.t { left: 0; right: 0; top: 0; height: var(--t); background: linear-gradient(90deg, #f0f0ee, #b5b5b3); transform-origin: 50% 0; transform: rotateX(-90deg); }
+.case-side.b { left: 0; right: 0; bottom: 0; height: var(--t); background: #777775; transform-origin: 50% 100%; transform: rotateX(90deg); }
+.case-disc { position: absolute; top: 4%; right: 2%; width: 81.4%; box-shadow: none; transform: translateZ(calc(var(--t) * -.5)); transition: transform 1s var(--ease); }
+.out .case-disc { transform: translateZ(calc(var(--t) * -.5)) translateX(44%) rotate(110deg); }
+
+/* ---------- Step 2: stickers and the note ---------- */
+.stuck { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.stuck-one {
+  position: absolute;
+  width: calc(var(--w, 1) * var(--s, 1) * 21cqw);
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  translate: -50% -50%;
+  rotate: var(--r, 0deg);
+}
+button.stuck-one { pointer-events: auto; cursor: grab; touch-action: none; }
+.stuck-one.picked { outline: 2px dashed var(--ink); outline-offset: 3px; }
+.stuck-one svg, .sheet-one svg, .ghost-sticker svg { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
+/* Resting a finger on a sticker moves it. The phone's own long-press menu stays out of the way. */
+.sheet-one, .stuck-one { -webkit-touch-callout: none; }
+
+.stickers { padding: 12px; }
+.sticker-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.sticker-tools .pill { height: 40px; padding: 0; font: 400 21px/1 var(--text); }
+.sheet { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sheet li.wide { grid-column: span 2; }
+.sheet-one { display: grid; place-items: center; width: 100%; height: 52px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: grab; touch-action: none; transition: transform .15s var(--ease); }
+.sheet-one:active { transform: scale(1.18) rotate(-6deg); }
+.sheet-one svg { width: auto; height: 36px; max-width: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3)); }
+
+/* A sticker on its way from the sheet to the cover */
+.dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; }
+.dragging iframe { pointer-events: none; }
+.ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; }
+.ghost-sticker { display: block; width: calc(var(--w, 1) * 60px); translate: -50% -50%; }
+
+.note-text { display: block; width: 100%; min-height: 124px; padding: 15px 16px; border: 0; resize: none; line-height: 1.5; transition: box-shadow .2s; }
+.note-text:focus { outline: none; box-shadow: var(--lift), 0 0 0 2.5px var(--ink); }
+
+/* ---------- Step 3: send, and the CD as she sees it ---------- */
+.field { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 16px; border-top: 1px solid var(--line); }
+.field:first-child { border-top: 0; }
+.field span { flex: none; width: 76px; font: 500 12.5px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.field input { flex: 1; min-width: 0; height: 56px; padding: 2px 0 0; border: 0; outline: 0; background: transparent; font: 400 26px/1 var(--pixel); }
+.field:focus-within span { color: var(--ink); }
+.field-word { flex: 1; padding-top: 2px; font: 400 26px/1 var(--pixel); }
+/* On or off: the knob slides across */
+.switch { flex: none; position: relative; width: 58px; height: 32px; padding: 0; border: 2.5px solid var(--ink); border-radius: 999px; background: var(--panel); transition: background .2s; }
+.switch i { position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: var(--ink); transition: translate .25s var(--ease), background .2s; }
+.switch[aria-checked="true"] { background: var(--ink); }
+.switch[aria-checked="true"] i { translate: 26px 0; background: #fff; }
+
+/* ---------- The shelf ---------- */
+/* Two CDs to a board. Each stands at an angle, so its spine shows, and turns to face
+   the finger that presses it. The boards of one row join into one. */
+.wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 30px; }
+.wall:empty { display: none; }
+.album-open { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; color: inherit; text-decoration: none; }
+.stand { width: 70%; padding-top: 12px; perspective: 520px; perspective-origin: 50% 100%; }
+.stand .case { --t: 11px; transform-style: preserve-3d; transform-origin: 50% 100%; transform: rotateY(26deg); transition: transform .35s var(--ease); }
+.album-open:active .case, .album-open:focus-visible .case { transform: rotateY(0deg) translateY(-8px) scale(1.06); }
+.plank { justify-self: stretch; height: 17px; background: linear-gradient(#fcfcfa 0 5px, #8f8f8c 5px 6px, #bdbdba 6px 100%); box-shadow: 0 12px 12px -8px rgba(0, 0, 0, .5); }
+.album:nth-child(odd) .plank { border-radius: 4px 0 0 4px; }
+.album:nth-child(even) .plank { border-radius: 0 4px 4px 0; }
+.tag { width: 100%; padding: 12px 8px 0; text-align: center; }
+.tag-name, .tag-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-name { font: 400 24px/1 var(--pixel); }
+.tag-by { margin-top: 3px; font: 400 12px/1.3 var(--mono); color: var(--mute); }
+/* The empty half of a row that has only one CD on it: just the board */
+.album.blank { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; }
+.album.blank .stand { visibility: hidden; }
+.gift-note { padding: 15px 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+
+/* ---------- On a small phone ---------- */
+@media (max-width: 359px) {
+  .top, .stage { padding-inline: 12px; }
+  .logo { font-size: 29px; }
+  .chip-text { max-width: 8ch; }
+  .step { font-size: 20px; }
+  .strip { margin-inline: -12px; padding-inline: 12px; scroll-padding-left: 12px; }
+  .card { width: 128px; }
+  .card .disc { --size: 80px; }
+  .row { gap: 7px; padding-inline: 10px; }
+  .row .disc { --size: 38px; }
+  .transport { gap: 18px; }
+  .letter h1 { font-size: 38px; }
+}
+
+/* ---------- On a screen wider than a phone ---------- */
+/* Nothing changes but the frame: the same column, on black. */
+@media (min-width: 520px) {
+  body { background: #0d0d0d; }
+}
+
+/* ---------- For someone who has asked their phone for less movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

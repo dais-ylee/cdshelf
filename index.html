@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e3e3e1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Mixcase</title>
+<meta name="description" content="Put songs on a CD for someone: find them, play them, put them in order, decorate the cover, and send it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230d0d0d'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23e3e3e1'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%230d0d0d'/%3E%3C/svg%3E">
+<!-- Three faces from Google Fonts: Jersey 25 (the pixel one, for names and buttons),
+     DM Mono (the small print) and Onest (anything longer than a line). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Jersey+25&family=Onest:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="top">
+    <a class="logo" href="./" id="logo" aria-label="Mixcase: instructions">Mixcase</a>
+    <!-- The way into the player -->
+    <div class="chip">
+      <button class="chip-open" type="button" id="openDeck" aria-expanded="false" aria-controls="rig">
+        <span class="disc chip-disc none" id="chipDisc"><span class="face"></span></span>
+        <span class="chip-text" id="chipText">Player</span>
+      </button>
+      <button class="chip-key" type="button" id="miniPlay" aria-label="Play" hidden></button>
+    </div>
+    <nav class="steps" aria-label="Steps">
+      <button class="step" type="button" data-go="dig">1 Find</button>
+      <button class="step" type="button" data-go="arrange">2 Arrange</button>
+      <button class="step" type="button" data-go="ship">3 Send</button>
+    </nav>
+  </header>
+
+  <main class="stage">
+
+    <!-- Shown first, before he goes in. The words are Daisy's own: change them here, nowhere else. -->
+    <section class="view" id="intro" hidden>
+      <div class="panel letter">
+        <i class="hero" aria-hidden="true"><i></i></i>
+        <h1>Hello! This is Daisy.</h1>
+        <p>I've been wondering what songs you've been into lately~ So I made a way you can burn your own playlist into a CD for me to see~ Here are the instructions:</p>
+        <ol>
+          <li><p>Search for the song (it'll be found on Youtube)</p></li>
+          <li><p>The songs you find will be put on the "desk"</p></li>
+          <li><p>From those, you can pick which ones go into the CD.</p></li>
+          <li><p>In the next page, you can pick the order of the songs and decorate the album.</p></li>
+          <li><p>If you want, you can write a note as well!</p></li>
+          <li><p>In the final page, you can name the CD and send it off to me~</p></li>
+        </ol>
+        <p class="extra">* Extra: There is a vinyl player on the top right that you can click to listen to your album like a real one!</p>
+        <p class="thanks">Thank you for your participation!</p>
+      </div>
+      <div class="stack">
+        <button class="btn dark wide" type="button" id="start">Start</button>
+        <button class="btn wide" type="button" id="toShelf" hidden>Shelf</button>
+      </div>
+    </section>
+
+    <!-- Step 1: search, keep what he finds on the desk, put the ones he wants on the CD -->
+    <section class="view" id="dig" hidden>
+      <form class="find" id="findForm">
+        <span class="find-icon" id="findIcon"></span>
+        <input id="findInput" type="text" placeholder="Song or YouTube link" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Song name, or a YouTube link">
+        <button class="find-go" type="submit">Search</button>
+      </form>
+      <p class="msg" id="findMsg" role="status"></p>
+
+      <div class="sec" id="resultsBox" hidden>
+        <div class="sec-head"><h2>Results</h2><button class="pill" type="button" id="clearResults">Clear</button></div>
+        <ol class="panel rows" id="results"></ol>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2>Desk <span id="deskCount"></span></h2></div>
+        <ul class="strip" id="desk"></ul>
+        <p class="empty" id="deskEmpty">Empty</p>
+      </div>
+
+      <div class="sec panel dark cd">
+        <i class="cd-art" id="cdArt" aria-hidden="true"></i>
+        <div class="sec-head"><h2>CD <span id="trayCount"></span></h2></div>
+        <ol class="rows" id="tray"></ol>
+        <p class="empty" id="trayEmpty">Empty</p>
+      </div>
+
+      <button class="btn dark wide" type="button" data-go="arrange" id="toArrange">Next</button>
+    </section>
+
+    <!-- Step 2: the order, the cover and its stickers, a note -->
+    <section class="view" id="arrange" hidden>
+      <div class="sec">
+        <div class="sec-head"><h2>Order</h2></div>
+        <ol class="panel rows" id="tracks"></ol>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2>Cover</h2></div>
+        <div class="cover edit" id="coverEdit"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2>Stickers</h2></div>
+        <div class="panel stickers">
+          <!-- Always here, so nothing jumps when a sticker is picked. They work on the sticker he last touched. -->
+          <div class="sticker-tools" id="stickerTools" role="group" aria-label="Change the picked sticker">
+            <button class="pill" type="button" data-act="smaller" aria-label="Smaller" disabled>−</button>
+            <button class="pill" type="button" data-act="bigger" aria-label="Bigger" disabled>+</button>
+            <button class="pill" type="button" data-act="left" aria-label="Turn left" disabled>↺</button>
+            <button class="pill" type="button" data-act="right" aria-label="Turn right" disabled>↻</button>
+            <button class="pill" type="button" data-act="peel" aria-label="Remove the sticker" disabled>×</button>
+          </div>
+          <ul class="sheet" id="sheet" aria-label="Stickers"></ul>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2><label for="caseNote">Note</label></h2></div>
+        <textarea class="panel note-text" id="caseNote" rows="4" maxlength="600"></textarea>
+      </div>
+
+      <div class="foot">
+        <button class="btn" type="button" data-go="dig">Back</button>
+        <button class="btn dark" type="button" data-go="ship" id="toShip">Next</button>
+      </div>
+    </section>
+
+    <!-- Step 3: name it, then it is emailed -->
+    <section class="view" id="ship" hidden>
+      <!-- The case can be tilted with a finger. The CD peeks out of it until it is sent. -->
+      <div class="cover float out" id="coverShip"></div>
+
+      <div class="panel fields">
+        <label class="field"><span>CD name</span><input id="caseName" type="text" maxlength="48" autocomplete="off"></label>
+        <label class="field"><span>Nickname</span><input id="fromName" type="text" maxlength="40" autocomplete="off"></label>
+        <!-- On: the CD is also put on the shelf, where anyone who visits can open it. The note is not shown there. -->
+        <div class="field" id="shelfRow" hidden>
+          <span>Shelf</span>
+          <b class="field-word" id="shelfWord">On</b>
+          <button class="switch" type="button" id="shelfSwitch" role="switch" aria-checked="true" aria-label="Show this CD on the shelf"><i></i></button>
+        </div>
+      </div>
+
+      <button class="btn dark wide" type="button" id="shipBtn">Send</button>
+      <p class="msg" id="shipMsg" role="status"></p>
+
+      <div class="foot">
+        <button class="btn" type="button" data-go="arrange">Back</button>
+        <a class="btn" id="peek" href="./" target="_blank" rel="noopener">Preview</a>
+      </div>
+      <button class="btn wide" type="button" id="fresh" hidden>New CD</button>
+    </section>
+
+    <!-- What she sees when she opens the link in the email: the case, shut, until she opens it -->
+    <section class="view" id="gift" hidden>
+      <h1 class="sr" id="giftTitle"></h1>
+      <div class="cover float" id="coverGift"></div>
+      <button class="btn dark wide" type="button" id="unwrap">Open</button>
+
+      <div class="sec" id="giftNoteBox" hidden>
+        <div class="sec-head"><h2>Note</h2></div>
+        <p class="panel gift-note" id="giftNote"></p>
+      </div>
+
+      <div class="sec" id="giftSongs" hidden>
+        <div class="sec-head"><h2>Songs <span id="giftCount"></span></h2></div>
+        <ol class="panel rows" id="giftList"></ol>
+      </div>
+      <a class="btn wide" id="backShelf" href="#shelf" hidden>Shelf</a>
+    </section>
+
+    <!-- The shelf: CDs their makers chose to show to everyone. Tapping one opens it. -->
+    <section class="view" id="shelf" hidden>
+      <div class="sec">
+        <div class="sec-head"><h2>Shelf <span id="shelfCount"></span></h2></div>
+        <p class="msg" id="shelfMsg" role="status"></p>
+        <ul class="wall" id="wall"></ul>
+        <p class="empty" id="shelfEmpty" hidden>Empty</p>
+      </div>
+      <button class="btn dark wide" type="button" id="make">Make a CD</button>
+    </section>
+
+  </main>
+</div>
+
+<!-- The player: a screen of its own, with a turntable on it. It slides up when he opens it. -->
+<aside class="rig" id="rig" aria-label="Player">
+  <div class="rig-in">
+    <button class="pill rig-close" type="button" id="closeDeck">Close</button>
+
+    <div class="tt-wrap">
+      <div class="tt" id="deck">
+        <i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
+        <div class="platter">
+          <div class="record empty" id="record">
+            <i class="vinyl"></i>
+            <div class="turning" id="turning">
+              <i class="photo"></i>
+              <div class="label">
+                <i class="label-art"></i>
+                <span class="ink ink-title" id="inkTitle"></span>
+                <span class="ink ink-by" id="inkBy"></span>
+              </div>
+            </div>
+            <i class="glare"></i>
+          </div>
+          <i class="spindle"></i>
+        </div>
+        <i class="arm-base"></i>
+        <div class="arm" id="arm"><i class="arm-weight"></i><i class="arm-tube"></i><i class="arm-head"></i></div>
+        <i class="slider"></i><i class="knob"></i>
+      </div>
+    </div>
+
+    <div class="now">
+      <i class="sleeve" id="sleeve" hidden></i>
+      <div class="now-text">
+        <h2 class="now-title" id="nowTitle"></h2>
+        <p class="now-by" id="nowBy"></p>
+      </div>
+    </div>
+
+    <!-- How far the song is. Drag along the bars to jump. -->
+    <div class="scrub">
+      <span class="time" id="tCur">0:00</span>
+      <div class="wave" id="wave" aria-hidden="true"></div>
+      <span class="time" id="tDur">-:--</span>
+      <input class="sr" id="seek" type="range" min="0" max="1000" value="0" aria-label="Place in the song" disabled>
+    </div>
+
+    <div class="transport">
+      <button class="key" type="button" id="prev" aria-label="Previous song"></button>
+      <button class="key big" type="button" id="play" aria-label="Play"></button>
+      <button class="key" type="button" id="next" aria-label="Next song"></button>
+    </div>
+    <button class="btn wide" type="button" id="packBtn">Add to CD</button>
+    <p class="msg" id="rigMsg" role="status"></p>
+    <p class="credit">Sound from <a id="ytLink" href="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a></p>
+
+    <!-- The sound comes from a YouTube player. It is kept out of sight. It only shows itself
+         (class "show") when a phone will not start a song until YouTube's own window is tapped. -->
+    <div class="source" id="source">
+      <div class="tube"><div id="yt"></div></div>
+    </div>
+  </div>
+</aside>
+
+<p class="toast" id="toast" role="status" hidden></p>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
