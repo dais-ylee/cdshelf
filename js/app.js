@@ -115,6 +115,8 @@ let loading = false;    // play was pressed and the song has not started yet
 let length = 0;         // seconds in the song on the player
 let scrubbing = false;  // he is dragging along the bars
 let open = false;       // the player is showing
+let held = false;       // play was pressed and YouTube has still not started the song
+let shown = '';         // YouTube's window: '' out of sight, 'auto' the page brought it out, 'hand' he asked for it
 
 // The player is a screen of its own. It only opens when he reaches for it:
 // the button in the top bar, or a tap on a disc on the desk. Songs keep playing after it is shut.
@@ -123,7 +125,7 @@ function setOpen(next) {
   document.body.classList.toggle('open', open);
   $('rig').inert = !open;
   $('openDeck').setAttribute('aria-expanded', String(open));
-  if (!open) return;
+  if (!open) { showSource(''); return; }
   $('toast').hidden = true;
   // The record is set down as the player comes up, unless it is already turning.
   if (find(state.deck) && !playing && !loading) replay($('record'), 'drop');
@@ -135,7 +137,29 @@ function toast(...parts) {
   say($('toast'), ...parts);
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, held ? 12000 : 6000);
+}
+
+// YouTube's own window. It stays out of sight and comes out in two cases only: he asks for it,
+// or a phone will not start a song until the video itself has been tapped. A window the page
+// brought out goes away again as soon as the song plays. One he asked for stays until he hides
+// it or shuts the player.
+function showSource(how) {
+  shown = how;
+  $('source').classList.toggle('show', Boolean(how));
+  $('ytShow').textContent = how ? 'Hide it' : 'Show it';
+  $('ytShow').setAttribute('aria-expanded', String(Boolean(how)));
+}
+
+// YouTube's window is the last thing in the player, so this brings it into view.
+const toSource = () => { $('rig').scrollTop = $('rig').scrollHeight; };
+
+// Opens the player with YouTube's window showing.
+function bringSource(how, words) {
+  showSource(how);
+  say($('rigMsg'), words);
+  setOpen(true);
+  toSource();
 }
 
 const deck = createDeck({
@@ -144,41 +168,56 @@ const deck = createDeck({
     playing = now === 'playing';
     loading = now === 'buffering';
     if (now === 'ended') paintTime(0, length);
-    if (playing) {
-      // Whatever was wrong, it is playing now, and YouTube's window can go back out of sight.
+    if (held && !loading) {
+      // The wait is over: the song started, or he gave up on it.
+      held = false;
       say($('rigMsg'));
-      $('source').classList.remove('show');
+      $('toast').hidden = true;
+    }
+    if (playing) {
+      // Whatever was wrong, it is playing now, and a window the page brought out can go back.
+      say($('rigMsg'));
+      if (shown === 'auto') showSource('');
     }
     paintDeck();
   },
   onTime: paintTime,
   onMeta: fillBlanks,
-  // Something went wrong. `tap` means the fix is on the player itself, so it opens;
-  // otherwise the reason shows wherever he is.
-  onError(why, tap) {
-    say($('rigMsg'), ...reason(why, tap));
-    if (!touched) return;
+  // Something went wrong. The reason shows wherever he is.
+  onError(why) {
+    held = false;
+    say($('rigMsg'), ...reason(why));
+    if (touched && !open) toast(...reason(why));
+  },
+  // Play was pressed and YouTube has still not started the song.
+  onHold(tap) {
     if (tap) {
-      // Some phones only start a song from a tap on YouTube's own window. That is the one
-      // time the window is shown: it goes away again as soon as the song plays.
-      $('source').classList.add('show');
-      setOpen(true);
-      $('rig').scrollTo({ top: $('rig').scrollHeight, behavior: 'smooth' });
-    } else if (!open) {
-      toast(...reason(why, tap));
+      // Some phones only start a song from a tap on YouTube's own window, so the player opens on it.
+      bringSource('auto', 'Tap the YouTube window below once. After that the buttons work.');
+      return;
     }
+    // Most often YouTube is playing an ad first. The Skip button is in its own window,
+    // which is out of sight, so he is offered the way to it. Nothing opens by itself.
+    held = true;
+    if (shown) { say($('rigMsg'), WAITING); toSource(); return; }
+    const offer = () => ['Not playing yet? It may be a YouTube ad. ', h('button', {
+      class: 'link', type: 'button', text: 'Show YouTube', onclick: () => bringSource('auto', WAITING),
+    })];
+    say($('rigMsg'), ...offer());
+    if (!open) toast(...offer());
   },
 });
+const WAITING = 'Skip the ad in the YouTube window below, or tap the video if it has not started.';
 
 // Why a song would not play. She cannot swap the upload for another one,
 // so in the case she is sent the way out is a link to the song on YouTube.
-function reason(why, tap) {
+function reason(why) {
   const d = find(state.deck);
   // YouTube refuses most label music when the site is opened by a number (192.168.0.5) instead of a name.
   if (NUMBERED && why.includes('outside YouTube')) {
     return ['YouTube will not play most music on an address made of numbers, like this one. It plays once the site has a real web address.'];
   }
-  if (!isGift() || tap || !d) return [why];
+  if (!isGift() || !d) return [why];
   return [
     why.replace(' Try another upload of the song.', ''), ' ',
     h('a', { href: `https://youtu.be/${d.vid}`, target: '_blank', rel: 'noopener', text: 'Open it on YouTube.' }),
@@ -197,7 +236,11 @@ function putOnDeck(id, { play = false, asked = false } = {}) {
   state.deck = id;
   save();
   say($('rigMsg'));
+  held = false;
+  $('toast').hidden = true;
   if (swapped) {
+    // A window the page brought out belonged to the last song.
+    if (shown === 'auto') showSource('');
     paintTime(0, 0);
     // A new record starts the right way up, not at the angle the last one stopped at.
     const turning = $('turning');
@@ -1020,6 +1063,10 @@ function boot() {
 
   $('openDeck').addEventListener('click', () => setOpen(true));
   $('closeDeck').addEventListener('click', () => setOpen(false));
+  $('ytShow').addEventListener('click', () => {
+    showSource(shown ? '' : 'hand');
+    if (shown) toSource();
+  });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) setOpen(false); });
   $('play').addEventListener('click', () => state.deck && playOrPause(state.deck));
   $('miniPlay').addEventListener('click', () => state.deck && playOrPause(state.deck));

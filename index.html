@@ -238,10 +238,11 @@
     </div>
     <button class="btn wide" type="button" id="packBtn">Add to CD</button>
     <p class="msg" id="rigMsg" role="status"></p>
-    <p class="credit">Sound from <a id="ytLink" href="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a></p>
+    <p class="credit">Sound from <a id="ytLink" href="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a>. <button class="link" type="button" id="ytShow" aria-expanded="false" aria-controls="source">Show it</button></p>
 
     <!-- The sound comes from a YouTube player. It is kept out of sight. It only shows itself
-         (class "show") when a phone will not start a song until YouTube's own window is tapped. -->
+         (class "show") when he asks for it, which is how an ad is skipped, or when a phone will
+         not start a song until YouTube's own window is tapped. -->
     <div class="source" id="source">
       <div class="tube"><div id="yt"></div></div>
     </div>
